@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PlanDok — Dokumentacja Budynku</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg: #0c0c0e;
+  --surface: #13131a;
+  --surface2: #1a1a24;
+  --border: #252535;
+  --border2: #2e2e42;
+  --text: #e2ddf5;
+  --muted: #5a5870;
+  --accent: #7c6af7;
+  --accent2: #a99ff5;
+  --done: rgba(52, 199, 120, 0.38);
+  --done-border: rgba(52, 199, 120, 0.85);
+  --todo: rgba(255, 65, 80, 0.35);
+  --todo-border: rgba(255, 65, 80, 0.8);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Syne', sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* HEADER */
+header {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 200;
+}
+.logo {
+  font-size: 15px; font-weight: 800;
+  letter-spacing: .15em; text-transform: uppercase;
+  color: var(--accent2); margin-right: 2px;
+}
+.sep { width: 1px; height: 24px; background: var(--border); }
+.project-name { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+.project-name span { color: var(--text); }
+.header-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+.btn {
+  font-family: 'DM Mono', monospace; font-size: 11px;
+  letter-spacing: .06em; text-transform: uppercase;
+  padding: 6px 13px; border-radius: 5px;
+  border: 1px solid var(--border2);
+  background: transparent; color: var(--text);
+  cursor: pointer; transition: all .15s; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent2); background: rgba(124,106,247,.08); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+.btn.primary:hover { background: #9585f9; }
+.btn.sm { padding: 4px 9px; font-size: 10px; }
+.btn:disabled { opacity: .35; pointer-events: none; }
+
+.mode-pill {
+  font-family: 'DM Mono', monospace; font-size: 10px;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: 4px 11px; border-radius: 20px; transition: all .2s;
+}
+.mode-pill.view { background: rgba(124,106,247,.12); color: var(--accent2); border: 1px solid rgba(124,106,247,.25); }
+.mode-pill.draw { background: rgba(255,180,50,.12); color: #ffcc55; border: 1px solid rgba(255,180,50,.35); animation: dpulse 1.4s infinite; }
+@keyframes dpulse { 0%,100%{box-shadow:0 0 0 0 rgba(255,180,50,.3)}50%{box-shadow:0 0 0 5px rgba(255,180,50,0)} }
+
+/* TABS */
+.tabs-bar {
+  height: 42px; display: flex; align-items: stretch;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-shrink: 0; overflow-x: auto; padding: 0 12px; gap: 2px;
+}
+.tabs-bar::-webkit-scrollbar { height: 3px; }
+.tabs-bar::-webkit-scrollbar-thumb { background: var(--border2); }
+.tab {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 16px; font-size: 12px; font-weight: 600;
+  letter-spacing: .05em; cursor: pointer;
+  border-bottom: 2px solid transparent; color: var(--muted);
+  transition: all .15s; white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent2); border-bottom-color: var(--accent); }
+.tab-badge {
+  font-family: 'DM Mono', monospace; font-size: 9px;
+  padding: 2px 6px; border-radius: 10px; background: var(--surface2); letter-spacing: .04em;
+}
+.tab-badge .d { color: #34c778; }
+.tab-badge .t { color: #ff4150; }
+.tab-add {
+  display: flex; align-items: center; padding: 0 12px;
+  color: var(--muted); cursor: pointer; font-size: 18px;
+  transition: color .15s; margin-left: 4px;
+}
+.tab-add:hover { color: var(--accent2); }
+
+/* WORKSPACE */
+.workspace { flex: 1; display: flex; overflow: hidden; }
+
+/* SIDEBAR */
+.sidebar {
+  width: 250px; flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+}
+.sidebar-head {
+  padding: 12px 14px 10px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sidebar-title {
+  font-size: 10px; font-family: 'DM Mono', monospace;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+}
+.room-list { flex: 1; overflow-y: auto; padding: 6px; }
+.room-list::-webkit-scrollbar { width: 3px; }
+.room-list::-webkit-scrollbar-thumb { background: var(--border); }
+.room-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: 6px; cursor: pointer;
+  transition: background .1s; border: 1px solid transparent;
+}
+.room-item:hover { background: rgba(255,255,255,.03); }
+.room-item.selected { background: rgba(124,106,247,.08); border-color: rgba(124,106,247,.2); }
+.room-dot {
+  width: 8px; height: 8px; border-radius: 2px;
+  flex-shrink: 0; transition: background .3s;
+}
+.room-dot.done { background: #34c778; }
+.room-dot.todo { background: #ff4150; }
+.room-item-name {
+  flex: 1; font-size: 12px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.room-item-folder {
+  font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted);
+  padding: 1px 5px; border-radius: 3px; background: var(--surface2);
+}
+.room-del-btn {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  font-size: 13px; padding: 1px 4px; border-radius: 3px; transition: all .1s; opacity: 0;
+}
+.room-item:hover .room-del-btn { opacity: 1; }
+.room-del-btn:hover { color: #ff4150; background: rgba(255,65,80,.12); }
+.empty-hint {
+  padding: 30px 18px; text-align: center;
+  font-family: 'DM Mono', monospace; font-size: 11px;
+  color: var(--muted); line-height: 1.9;
+}
+.sidebar-stats {
+  padding: 10px 14px; border-top: 1px solid var(--border);
+  display: flex; gap: 12px;
+  font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted);
+}
+.sidebar-stats .done-c { color: #34c778; }
+.sidebar-stats .todo-c { color: #ff4150; }
+
+/* CANVAS */
+.canvas-area {
+  flex: 1; overflow: auto;
+  background: #0a0a0c;
+  background-image: radial-gradient(circle at 1px 1px, #1e1e28 1px, transparent 0);
+  background-size: 22px 22px; position: relative;
+}
+.canvas-area::-webkit-scrollbar { width: 14px; height: 14px; }
+.canvas-area::-webkit-scrollbar-track { background: #0a0a0c; }
+.canvas-area::-webkit-scrollbar-thumb { background: #3a3a50; border-radius: 7px; border: 3px solid #0a0a0c; }
+.canvas-area::-webkit-scrollbar-thumb:hover { background: #5a5870; }
+.canvas-area::-webkit-scrollbar-corner { background: #0a0a0c; }
+#plan-wrapper {
+  position: relative; display: inline-block; margin: 24px;
+  box-shadow: 0 0 0 1px var(--border2), 0 24px 80px rgba(0,0,0,.7);
+}
+#plan-canvas { display: block; }
+#overlay {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+}
+#overlay.draw-mode { pointer-events: all; cursor: crosshair; }
+
+/* ROOM DIVS */
+.room-div {
+  position: absolute; border: 2px solid;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 3px; overflow: hidden; cursor: pointer; transition: filter .15s;
+}
+.room-div.todo { background: var(--todo); border-color: var(--todo-border); }
+.room-div.done { background: var(--done); border-color: var(--done-border); }
+.room-div:hover { filter: brightness(1.25); }
+.room-div.highlighted { outline: 2px solid var(--accent2); outline-offset: 3px; }
+.room-lbl {
+  font-family: 'Syne', sans-serif; font-weight: 700; font-size: 11px;
+  text-align: center; text-shadow: 0 1px 4px rgba(0,0,0,.9);
+  pointer-events: none; max-width: 90%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2;
+}
+.room-status-icon { font-size: 12px; pointer-events: none; line-height: 1; }
+
+/* DRAW */
+#draw-rect {
+  position: absolute; border: 2px dashed #ffcc55;
+  background: rgba(255,200,50,.1); pointer-events: none; display: none;
+}
+
+/* DROPZONE */
+#dropzone {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+.drop-box {
+  border: 2px dashed var(--border2); border-radius: 14px;
+  padding: 60px 80px; text-align: center; cursor: pointer;
+  transition: all .2s; background: var(--surface);
+}
+.drop-box:hover, .drop-box.dragover { border-color: var(--accent); background: rgba(124,106,247,.06); }
+.drop-icon { font-size: 44px; margin-bottom: 14px; }
+.drop-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.drop-sub { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+
+/* ZOOM */
+.zoom-bar { display: flex; align-items: center; gap: 5px; font-family: 'DM Mono', monospace; font-size: 11px; }
+.zoom-bar button {
+  width: 22px; height: 22px; background: var(--surface2);
+  border: 1px solid var(--border2); color: var(--text); border-radius: 4px;
+  cursor: pointer; font-size: 14px; line-height: 1; transition: all .1s;
+  display: flex; align-items: center; justify-content: center;
+}
+.zoom-bar button:hover { border-color: var(--accent); color: var(--accent2); }
+#zoom-val { min-width: 38px; text-align: center; color: var(--muted); }
+
+/* MODALS */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(0,0,0,.75);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; backdrop-filter: blur(6px);
+}
+.modal {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 12px; padding: 28px 28px 24px; width: 390px;
+  box-shadow: 0 30px 80px rgba(0,0,0,.6);
+}
+.modal h3 { font-size: 15px; font-weight: 700; margin-bottom: 18px; color: var(--accent2); letter-spacing: .05em; }
+.modal label {
+  display: block; font-family: 'DM Mono', monospace; font-size: 10px;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  margin-bottom: 6px; margin-top: 14px;
+}
+.modal label:first-of-type { margin-top: 0; }
+.modal input[type=text] {
+  width: 100%; background: var(--bg); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 9px 13px; color: var(--text);
+  font-family: 'Syne', sans-serif; font-size: 13px; outline: none; transition: border-color .15s;
+}
+.modal input[type=text]:focus { border-color: var(--accent); }
+.modal-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+.modal-note {
+  font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted);
+  margin-top: 10px; line-height: 1.6; padding: 8px 10px;
+  background: rgba(124,106,247,.06); border-radius: 5px; border: 1px solid rgba(124,106,247,.15);
+}
+
+.refreshing { animation: spin .6s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.save-indicator {
+  font-family: 'DM Mono', monospace; font-size: 10px;
+  color: var(--muted); display: flex; align-items: center; gap: 5px;
+  transition: color .3s;
+}
+.save-indicator.saving { color: #ffcc55; }
+.save-indicator.saved  { color: #34c778; }
+.save-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; flex-shrink: 0;
+}
+
+.tooltip {
+  position: fixed; background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text); font-family: 'DM Mono', monospace; font-size: 10px;
+  padding: 5px 10px; border-radius: 4px; pointer-events: none; z-index: 999;
+  white-space: nowrap; opacity: 0; transition: opacity .1s;
+}
+
+.hidden { display: none !important; }
+
+/* FILE BROWSER PANEL */
+#fb-panel {
+  position: fixed; top: 0; right: 0; bottom: 0;
+  width: 380px; background: var(--surface);
+  border-left: 1px solid var(--border2);
+  display: flex; flex-direction: column;
+  z-index: 400; transform: translateX(100%);
+  transition: transform .25s cubic-bezier(.4,0,.2,1);
+  box-shadow: -12px 0 40px rgba(0,0,0,.5);
+}
+#fb-panel.open { transform: translateX(0); }
+
+.fb-head {
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: flex-start; gap: 10px; flex-shrink: 0;
+}
+.fb-title { flex: 1; font-size: 13px; font-weight: 700; }
+.fb-path { font-family: "DM Mono", monospace; font-size: 9px; color: var(--muted); margin-top: 3px; letter-spacing: .05em; }
+.fb-close {
+  background: none; border: none; color: var(--muted);
+  font-size: 18px; cursor: pointer; padding: 2px 6px;
+  border-radius: 4px; transition: all .1s; line-height: 1; flex-shrink: 0;
+}
+.fb-close:hover { color: var(--text); background: rgba(255,255,255,.06); }
+
+.fb-breadcrumb {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  padding: 6px 12px; border-bottom: 1px solid var(--border);
+  font-family: "DM Mono", monospace; font-size: 10px; color: var(--muted); flex-shrink: 0;
+}
+.fb-crumb { cursor: pointer; color: var(--accent2); transition: opacity .1s; }
+.fb-crumb:hover { opacity: .7; }
+.fb-crumb.current { color: var(--text); cursor: default; }
+.fb-crumb-sep { color: var(--border2); }
+
+.fb-toolbar {
+  padding: 6px 12px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; flex-shrink: 0;
+}
+.fb-count { font-family: "DM Mono", monospace; font-size: 10px; color: var(--muted); }
+
+.fb-list { flex: 1; overflow-y: auto; padding: 8px; }
+.fb-list::-webkit-scrollbar { width: 6px; }
+.fb-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+.fb-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 6px;
+  transition: background .1s; border: 1px solid transparent;
+}
+.fb-item:hover { background: rgba(255,255,255,.04); }
+.fb-item.is-dir { cursor: pointer; }
+.fb-item.is-dir:hover { background: rgba(124,106,247,.08); border-color: rgba(124,106,247,.15); }
+
+.fb-icon { font-size: 18px; flex-shrink: 0; width: 24px; text-align: center; line-height: 1; }
+.fb-item-info { flex: 1; min-width: 0; }
+.fb-item-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-item-meta { font-family: "DM Mono", monospace; font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+.fb-empty { padding: 40px 20px; text-align: center; font-family: "DM Mono", monospace; font-size: 11px; color: var(--muted); line-height: 1.8; }
+
+
+
+
+/* WELCOME */
+#welcome {
+  position: fixed; inset: 0; background: var(--bg);
+  display: flex; align-items: center; justify-content: center; z-index: 500;
+}
+.welcome-box {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 16px; padding: 48px 56px; text-align: center;
+  max-width: 520px; width: 90%;
+}
+.welcome-box .w-icon { font-size: 52px; margin-bottom: 20px; }
+.welcome-box h2 { font-size: 22px; font-weight: 800; margin-bottom: 10px; letter-spacing: .05em; }
+.welcome-box p {
+  font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted);
+  line-height: 1.9; margin-bottom: 28px;
+}
+.welcome-box p strong { color: var(--accent2); }
+.welcome-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+.fs-warning {
+  margin-top: 16px; padding: 10px 14px;
+  background: rgba(255,65,80,.08); border: 1px solid rgba(255,65,80,.2);
+  border-radius: 6px; font-family: 'DM Mono', monospace;
+  font-size: 10px; color: #ff8090; line-height: 1.7; display: none;
+}
+
+/* ── LIGHTBOX ──────────────────────────────── */
+#lightbox {
+  position: fixed; inset: 0; z-index: 800;
+  background: rgba(0,0,0,.95);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .2s;
+}
+#lightbox.open { opacity: 1; pointer-events: all; }
+#lightbox img {
+  max-width: 92vw; max-height: 92vh;
+  object-fit: contain; border-radius: 4px;
+  box-shadow: 0 0 80px rgba(0,0,0,.8);
+  user-select: none;
+}
+.lb-close {
+  position: absolute; top: 18px; right: 22px;
+  font-size: 28px; color: rgba(255,255,255,.6);
+  cursor: pointer; line-height: 1; transition: color .15s;
+  background: none; border: none; z-index: 10;
+}
+.lb-close:hover { color: #fff; }
+.lb-label {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  font-family: "DM Mono", monospace; font-size: 11px;
+  color: rgba(255,255,255,.4); letter-spacing: .08em;
+}
+
+/* ── 360 VIEWER ─────────────────────────────── */
+#viewer360 {
+  position: fixed; inset: 0; z-index: 900;
+  background: #000;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s;
+}
+#viewer360.open { opacity: 1; pointer-events: all; }
+#viewer360-canvas { width: 100%; height: 100%; display: block; }
+.v360-close {
+  position: absolute; top: 18px; right: 22px;
+  font-size: 28px; color: rgba(255,255,255,.6);
+  cursor: pointer; line-height: 1; transition: color .15s;
+  background: none; border: none; z-index: 10;
+}
+.v360-close:hover { color: #fff; }
+.v360-hint {
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+  font-family: "DM Mono", monospace; font-size: 11px;
+  color: rgba(255,255,255,.35); letter-spacing: .08em;
+  pointer-events: none; white-space: nowrap;
+}
+
+/* ── TEXT VIEWER ────────────────────────────── */
+#textviewer {
+  position: fixed; inset: 0; z-index: 800;
+  background: rgba(0,0,0,.9);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .2s; padding: 40px;
+}
+#textviewer.open { opacity: 1; pointer-events: all; }
+.tv-box {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 10px; width: 100%; max-width: 760px; max-height: 85vh;
+  display: flex; flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+.tv-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tv-filename { font-size: 13px; font-weight: 700; color: var(--accent2); }
+.tv-close {
+  background: none; border: none; color: var(--muted);
+  font-size: 20px; cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: all .1s;
+}
+.tv-close:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.tv-content {
+  flex: 1; overflow-y: auto; padding: 20px 22px;
+  font-family: "DM Mono", monospace; font-size: 12px;
+  line-height: 1.8; color: var(--text); white-space: pre-wrap; word-break: break-word;
+}
+.tv-content::-webkit-scrollbar { width: 6px; }
+.tv-content::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* clickable file items */
+.fb-item.clickable { cursor: pointer; }
+.fb-item.clickable:hover { background: rgba(255,255,255,.06); }
+
+</style>
+</head>
+<body>
+
+<!-- WELCOME -->
+<div id="welcome">
+  <div class="welcome-box">
+    <div class="w-icon">🏗</div>
+    <h2>PlanDok</h2>
+    <p>
+      Wybierz <strong>folder projektu</strong> zawierający pliki PDF kondygnacji<br>
+      i podfoldery pomieszczeń.<br><br>
+      Oczekiwana struktura:<br>
+      <strong>projekt/</strong><br>
+      ├── <strong>pietro_0.pdf</strong><br>
+      ├── <strong>pietro_0/</strong> → toaleta/, salon/, ...<br>
+      ├── <strong>pietro_1.pdf</strong><br>
+      └── <strong>pietro_1/</strong> → gabinet/, ...
+    </p>
+    <div class="welcome-btns">
+      <button class="btn primary" onclick="openProject()">📂 Otwórz folder projektu</button>
+      <button class="btn" onclick="startWithoutFolder()">Zacznij bez folderu</button>
+    </div>
+    <div class="fs-warning" id="fs-warning">
+      ⚠ Twoja przeglądarka nie obsługuje File System Access API.<br>
+      Użyj Chrome lub Edge. Możesz wczytać PDF ręcznie — bez sprawdzania folderów.
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">PlanDok</div>
+  <div class="sep"></div>
+  <div class="project-name" id="project-name">Brak projektu</div>
+  <div class="sep"></div>
+  <div class="mode-pill view" id="mode-pill">Widok</div>
+  <div class="header-right">
+    <div class="zoom-bar">
+      <button onclick="zoom(-0.15)">−</button>
+      <span id="zoom-val">100%</span>
+      <button onclick="zoom(0.15)">+</button>
+    </div>
+    <div class="save-indicator" id="save-indicator" title="Autosave">
+      <div class="save-dot"></div>
+      <span id="save-label">—</span>
+    </div>
+    <button class="btn sm" onclick="changeProject()" title="Zmień folder projektu">📂 Zmień projekt</button>
+    <button class="btn" id="btn-refresh" onclick="refreshFolders()" title="Ctrl+R — Odśwież foldery z dysku">⟳ Odśwież</button>
+    <button class="btn" id="btn-draw" onclick="toggleDraw()" disabled>✏ Zaznacz</button>
+    <button class="btn sm" onclick="exportJSON()" title="Eksportuj kopię zapasową JSON">↓ Kopia</button>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="tabs-bar" id="tabs-bar">
+  <div class="tab-add" onclick="addFloorManually()" title="Dodaj kondygnację">＋</div>
+</div>
+
+<!-- WORKSPACE -->
+<div class="workspace">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <span class="sidebar-title">Pomieszczenia</span>
+    </div>
+    <div class="room-list" id="room-list">
+      <div class="empty-hint" id="empty-hint">Wybierz kondygnację<br>i zaznacz pomieszczenia</div>
+    </div>
+    <div class="sidebar-stats">
+      <span class="done-c">✓ <span id="s-done">0</span></span>
+      <span class="todo-c">✗ <span id="s-todo">0</span></span>
+      <span>/ <span id="s-total">0</span></span>
+    </div>
+  </aside>
+
+  <div class="canvas-area" id="canvas-area">
+    <div id="dropzone">
+      <label class="drop-box" id="drop-box">
+        <div class="drop-icon">📐</div>
+        <div class="drop-title">Wczytaj plan PDF</div>
+        <div class="drop-sub">Przeciągnij lub kliknij, by wybrać plik</div>
+        <input type="file" id="file-input" accept=".pdf" style="display:none" onchange="loadPDFFile(event)">
+      </label>
+    </div>
+    <div id="plan-wrapper" class="hidden">
+      <canvas id="plan-canvas"></canvas>
+      <div id="overlay">
+        <div id="draw-rect"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- FILE BROWSER PANEL -->
+<div id="fb-panel">
+  <div class="fb-head">
+    <div>
+      <div class="fb-title" id="fb-title">Pomieszczenie</div>
+      <div class="fb-path" id="fb-path"></div>
+    </div>
+    <button class="fb-close" onclick="closeFB()">✕</button>
+  </div>
+  <div class="fb-breadcrumb" id="fb-breadcrumb"></div>
+  <div class="fb-toolbar">
+    <span class="fb-count" id="fb-count"></span>
+  </div>
+  <div class="fb-list" id="fb-list"></div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <button class="lb-close" onclick="closeLightbox()">✕</button>
+  <img id="lb-img" src="" alt="">
+  <div class="lb-label" id="lb-label"></div>
+</div>
+
+<!-- 360 VIEWER -->
+<div id="viewer360">
+  <button class="v360-close" onclick="close360()">✕</button>
+  <canvas id="viewer360-canvas"></canvas>
+  <div class="v360-hint">🖱 Przeciągnij aby się rozglądać · Scroll = zoom</div>
+</div>
+
+<!-- TEXT VIEWER -->
+<div id="textviewer">
+  <div class="tv-box">
+    <div class="tv-head">
+      <span class="tv-filename" id="tv-filename"></span>
+      <button class="tv-close" onclick="closeTextViewer()">✕</button>
+    </div>
+    <div class="tv-content" id="tv-content"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<!-- MODAL: nowe pomieszczenie -->
+<div class="modal-bg hidden" id="modal-room">
+  <div class="modal">
+    <h3>Nowe pomieszczenie</h3>
+    <label>Nazwa (= nazwa folderu na dysku)</label>
+    <input type="text" id="modal-room-name" placeholder="np. toaleta, salon_1..." maxlength="60">
+    <div class="modal-note">
+      Szukany folder: <strong id="folder-preview">…</strong>
+    </div>
+    <div class="modal-btns">
+      <button class="btn" onclick="cancelRoom()">Anuluj</button>
+      <button class="btn primary" onclick="confirmRoom()">Dodaj</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: dodaj kondygnację -->
+<div class="modal-bg hidden" id="modal-floor">
+  <div class="modal">
+    <h3>Dodaj kondygnację</h3>
+    <label>Nazwa kondygnacji</label>
+    <input type="text" id="modal-floor-name" placeholder="np. pietro_0, piwnica..." maxlength="60">
+    <div class="modal-btns">
+      <button class="btn" onclick="document.getElementById('modal-floor').classList.add('hidden')">Anuluj</button>
+      <button class="btn primary" onclick="confirmAddFloor()">Dodaj</button>
+    </div>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── STATE ────────────────────────────────────
+let projectHandle = null;
+let floors = {};
+let activeFloor = null;
+let scale = 1.0;
+const PDF_SCALE = 2.0;
+let canvasW = 0, canvasH = 0;
+let drawMode = false, drawing = false, drawStart = null, pendingRect = null;
+let selectedRoom = null;
+let hasFS = ('showDirectoryPicker' in window);
+let saveTimer = null;
+
+const planWrapper = document.getElementById('plan-wrapper');
+const planCanvas  = document.getElementById('plan-canvas');
+const overlay     = document.getElementById('overlay');
+const drawRectEl  = document.getElementById('draw-rect');
+const dropzone    = document.getElementById('dropzone');
+
+if (!hasFS) document.getElementById('fs-warning').style.display = 'block';
+
+// ── INDEXEDDB (przechowuje FileSystemDirectoryHandle) ──
+const IDB_NAME = 'plandok', IDB_STORE = 'handles', IDB_KEY = 'projectHandle';
+
+// ── IDB — przechowuje handle folderu między sesjami ──
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(IDB_STORE);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = e => rej(e);
+  });
+}
+async function idbSet(key, value) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(value, key);
+    tx.oncomplete = res; tx.onerror = rej;
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(key);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = rej;
+  });
+}
+
+// ── SAVE/LOAD — plandok.json w folderze projektu ──
+const JSON_FILENAME = 'plandok.json';
+
+async function saveToProjectFolder() {
+  if (!projectHandle) return false;
+  try {
+    const data = {};
+    for (const [k, v] of Object.entries(floors)) data[k] = v.rooms;
+    const payload = JSON.stringify({ floors: data, activeFloor }, null, 2);
+    const fh = await projectHandle.getFileHandle(JSON_FILENAME, { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(payload);
+    await writable.close();
+    return true;
+  } catch(e) {
+    console.warn('saveToProjectFolder error', e);
+    return false;
+  }
+}
+
+async function loadFromProjectFolder() {
+  if (!projectHandle) return false;
+  try {
+    const fh = await projectHandle.getFileHandle(JSON_FILENAME);
+    const file = await fh.getFile();
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (data.floors) {
+      for (const [name, rooms] of Object.entries(data.floors)) {
+        floors[name] = { rooms, pdfLoaded: false };
+      }
+    }
+    if (data.activeFloor) activeFloor = data.activeFloor;
+    return true;
+  } catch(e) {
+    return false; // file doesn't exist yet — fresh project
+  }
+}
+
+// ── AUTOSAVE ──────────────────────────────────
+function triggerSave() {
+  clearTimeout(saveTimer);
+  setSaveStatus('saving');
+  saveTimer = setTimeout(async () => {
+    const ok = await saveToProjectFolder();
+    setSaveStatus(ok ? 'saved' : 'error');
+  }, 500);
+}
+
+function setSaveStatus(status) {
+  const el = document.getElementById('save-indicator');
+  const lbl = document.getElementById('save-label');
+  el.className = 'save-indicator ' + status;
+  if (status === 'saving') lbl.textContent = 'Zapisywanie…';
+  else if (status === 'saved') lbl.textContent = 'Zapisano';
+  else if (status === 'error') lbl.textContent = 'Brak zapisu (tylko odczyt?)';
+  else lbl.textContent = '—';
+}
+
+// ── INIT ──────────────────────────────────────
+async function init() {
+  if (!hasFS) return; // welcome screen stays
+
+  // Try to restore handle from IDB (same browser/machine)
+  try {
+    const handle = await idbGet(IDB_KEY);
+    if (handle) {
+      const perm = await handle.queryPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        await restoreProject(handle);
+        return;
+      } else {
+        showReconnectBanner(handle);
+        return;
+      }
+    }
+  } catch(e) {}
+  // No saved handle — show welcome
+}
+
+async function restoreProject(handle) {
+  projectHandle = handle;
+  document.getElementById('welcome').classList.add('hidden');
+  document.getElementById('project-name').innerHTML = 'Projekt: <span>' + handle.name + '</span>';
+  await scanProject();
+}
+
+// Reconnect banner — potrzebne po odświeżeniu strony (Chrome wymaga gestu użytkownika)
+function showReconnectBanner(handle) {
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:300;background:#1a1a24;border-bottom:1px solid #2e2e42;padding:10px 20px;display:flex;align-items:center;gap:14px;font-family:DM Mono,monospace;font-size:11px;color:#a99ff5;';
+  banner.innerHTML = `<span>📁 Poprzedni projekt: <strong>${handle.name}</strong> — kliknij aby wznowić</span>
+    <button onclick="grantAndRestore(this.closest('div'))" style="font-family:DM Mono,monospace;font-size:11px;padding:5px 12px;background:#7c6af7;border:none;color:#fff;border-radius:5px;cursor:pointer;letter-spacing:.05em;text-transform:uppercase;">Otwórz projekt</button>
+    <button onclick="this.closest('div').remove()" style="font-family:DM Mono,monospace;font-size:11px;padding:5px 12px;background:transparent;border:1px solid #2e2e42;color:#5a5870;border-radius:5px;cursor:pointer;">Ignoruj</button>`;
+  document.body.prepend(banner);
+  document.getElementById('welcome').classList.add('hidden');
+  window._pendingHandle = handle;
+}
+
+async function grantAndRestore(banner) {
+  try {
+    const handle = window._pendingHandle;
+    const perm = await handle.requestPermission({ mode: 'readwrite' });
+    if (perm === 'granted') {
+      banner.remove();
+      await restoreProject(handle);
+    }
+  } catch(e) {}
+}
+
+// ── WELCOME ──────────────────────────────────
+async function changeProject() {
+  if (!hasFS) { alert('Twoja przeglądarka nie obsługuje File System Access API.'); return; }
+  try {
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    // reset state
+    floors = {};
+    activeFloor = null;
+    selectedRoom = null;
+    planWrapper.classList.add('hidden');
+    dropzone.classList.remove('hidden');
+    closeFB();
+    // save new handle and restore
+    await idbSet(IDB_KEY, handle);
+    await restoreProject(handle);
+  } catch(e) {
+    if (e.name !== 'AbortError') alert('Błąd: ' + e.message);
+  }
+}
+
+async function openProject() {
+  if (!hasFS) { alert('Twoja przeglądarka nie obsługuje File System Access API. Użyj Chrome/Edge.'); return; }
+  try {
+    // readwrite — potrzebne do zapisu plandok.json
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    await idbSet(IDB_KEY, handle);
+    await restoreProject(handle);
+  } catch(e) {
+    if (e.name !== 'AbortError') alert('Błąd: ' + e.message);
+  }
+}
+
+function startWithoutFolder() {
+  document.getElementById('welcome').classList.add('hidden');
+}
+
+// ── SCAN PROJECT ─────────────────────────────
+async function scanProject() {
+  if (!projectHandle) return;
+
+  // 1. Load plandok.json from project folder (works across machines!)
+  await loadFromProjectFolder();
+
+  // 2. Scan for PDF files — add any new floors not yet in JSON
+  const pdfs = [];
+  for await (const [name, handle] of projectHandle.entries()) {
+    if (handle.kind === 'file' && name.toLowerCase().endsWith('.pdf')) {
+      pdfs.push(name.replace(/\.pdf$/i, ''));
+    }
+  }
+  pdfs.sort();
+  for (const fn of pdfs) {
+    if (!floors[fn]) floors[fn] = { rooms: [], pdfLoaded: false };
+  }
+
+  renderTabs();
+  const first = (activeFloor && floors[activeFloor]) ? activeFloor : (pdfs[0] || null);
+  if (first) await switchFloor(first);
+}
+
+// ── REFRESH FOLDERS ──────────────────────────
+async function refreshFolders() {
+  if (!activeFloor) return;
+  const btn = document.getElementById('btn-refresh');
+  btn.innerHTML = '<span class="refreshing">⟳</span> Skanowanie…';
+  btn.disabled = true;
+
+  const fl = floors[activeFloor];
+  if (fl && projectHandle) {
+    let floorDir = null;
+    try { floorDir = await projectHandle.getDirectoryHandle(activeFloor); } catch(e) {}
+    const existing = new Set();
+    if (floorDir) {
+      for await (const [name, h] of floorDir.entries()) {
+        if (h.kind === 'directory') existing.add(name.toLowerCase());
+      }
+    }
+    fl.rooms.forEach(r => { r.done = existing.has(r.name.toLowerCase()); });
+  }
+
+  renderRooms();
+  renderSidebar();
+  updateStats();
+  renderTabs();
+  triggerSave();
+  btn.textContent = '⟳ Odśwież';
+  btn.disabled = false;
+}
+
+// ── TABS ─────────────────────────────────────
+function renderTabs() {
+  const bar = document.getElementById('tabs-bar');
+  bar.querySelectorAll('.tab').forEach(el => el.remove());
+  const addBtn = bar.querySelector('.tab-add');
+  Object.keys(floors).sort().forEach(name => {
+    const fl = floors[name];
+    const done = fl.rooms.filter(r => r.done).length;
+    const total = fl.rooms.length;
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (name === activeFloor ? ' active' : '');
+    tab.innerHTML = name + (total > 0
+      ? ` <span class="tab-badge"><span class="d">${done}</span>/<span class="t">${total - done}</span></span>`
+      : '');
+    tab.onclick = () => switchFloor(name);
+    bar.insertBefore(tab, addBtn);
+  });
+}
+
+async function switchFloor(name) {
+  activeFloor = name;
+  selectedRoom = null;
+  renderTabs();
+  renderSidebar();
+  updateStats();
+  if (projectHandle) {
+    try {
+      const pdfHandle = await projectHandle.getFileHandle(name + '.pdf');
+      const file = await pdfHandle.getFile();
+      await renderPDF(file);
+      floors[name].pdfLoaded = true;
+      document.getElementById('btn-draw').disabled = false;
+      await refreshFolders();
+      return;
+    } catch(e) {}
+  }
+  dropzone.classList.remove('hidden');
+  planWrapper.classList.add('hidden');
+  renderRooms();
+}
+
+// ── ADD FLOOR ────────────────────────────────
+function addFloorManually() {
+  document.getElementById('modal-floor-name').value = '';
+  document.getElementById('modal-floor').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modal-floor-name').focus(), 50);
+}
+function confirmAddFloor() {
+  const name = document.getElementById('modal-floor-name').value.trim();
+  if (!name) return;
+  if (!floors[name]) floors[name] = { rooms: [], pdfLoaded: false };
+  document.getElementById('modal-floor').classList.add('hidden');
+  renderTabs();
+  switchFloor(name);
+  triggerSave();
+}
+document.getElementById('modal-floor-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmAddFloor();
+  if (e.key === 'Escape') document.getElementById('modal-floor').classList.add('hidden');
+});
+
+// ── PDF ──────────────────────────────────────
+async function loadPDFFile(event) {
+  const file = event.target.files[0]; if (!file) return;
+  if (!activeFloor) {
+    const name = file.name.replace(/\.pdf$/i, '');
+    if (!floors[name]) floors[name] = { rooms: [], pdfLoaded: false };
+    activeFloor = name;
+    renderTabs();
+  }
+  await renderPDF(file);
+  floors[activeFloor].pdfLoaded = true;
+  document.getElementById('btn-draw').disabled = false;
+}
+
+async function renderPDF(file) {
+  const ab = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+  const page = await pdf.getPage(1);
+  const vp = page.getViewport({ scale: PDF_SCALE });
+  planCanvas.width = vp.width; planCanvas.height = vp.height;
+  canvasW = vp.width; canvasH = vp.height;
+  await page.render({ canvasContext: planCanvas.getContext('2d'), viewport: vp }).promise;
+  dropzone.classList.add('hidden');
+  planWrapper.classList.remove('hidden');
+  applyScale();
+  renderRooms();
+}
+
+const canvasArea = document.getElementById('canvas-area');
+canvasArea.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('drop-box').classList.add('dragover'); });
+canvasArea.addEventListener('dragleave', () => document.getElementById('drop-box').classList.remove('dragover'));
+canvasArea.addEventListener('drop', e => {
+  e.preventDefault(); document.getElementById('drop-box').classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === 'application/pdf') loadPDFFile({ target: { files: [file] } });
+});
+
+// ── ZOOM ─────────────────────────────────────
+function zoom(d) {
+  scale = Math.max(0.1, Math.min(4, scale + d));
+  document.getElementById('zoom-val').textContent = Math.round(scale * 100) + '%';
+  applyScale();
+}
+function applyScale() {
+  const ws = (canvasW * scale) + 'px', hs = (canvasH * scale) + 'px';
+  planWrapper.style.width = ws; planWrapper.style.height = hs;
+  planCanvas.style.width = ws; planCanvas.style.height = hs;
+  overlay.style.width = ws; overlay.style.height = hs;
+  renderRooms();
+}
+
+// ── DRAW ─────────────────────────────────────
+function toggleDraw() {
+  drawMode = !drawMode;
+  const btn = document.getElementById('btn-draw');
+  const pill = document.getElementById('mode-pill');
+  overlay.classList.toggle('draw-mode', drawMode);
+  if (drawMode) {
+    btn.textContent = '✕ Zakończ'; btn.classList.add('primary');
+    pill.textContent = 'Rysowanie'; pill.className = 'mode-pill draw';
+  } else {
+    btn.textContent = '✏ Zaznacz'; btn.classList.remove('primary');
+    pill.textContent = 'Widok'; pill.className = 'mode-pill view';
+  }
+}
+
+overlay.addEventListener('mousedown', e => {
+  if (!drawMode) return;
+  drawing = true;
+  const r = overlay.getBoundingClientRect();
+  drawStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+  drawRectEl.style.display = 'block';
+  Object.assign(drawRectEl.style, { left: drawStart.x+'px', top: drawStart.y+'px', width: '0', height: '0' });
+});
+overlay.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = overlay.getBoundingClientRect();
+  const cx = e.clientX - r.left, cy = e.clientY - r.top;
+  Object.assign(drawRectEl.style, {
+    left: Math.min(cx, drawStart.x)+'px', top: Math.min(cy, drawStart.y)+'px',
+    width: Math.abs(cx-drawStart.x)+'px', height: Math.abs(cy-drawStart.y)+'px'
+  });
+});
+overlay.addEventListener('mouseup', e => {
+  if (!drawing) return;
+  drawing = false; drawRectEl.style.display = 'none';
+  const r = overlay.getBoundingClientRect();
+  const cx = e.clientX - r.left, cy = e.clientY - r.top;
+  const x = Math.min(cx, drawStart.x)/scale, y = Math.min(cy, drawStart.y)/scale;
+  const w = Math.abs(cx-drawStart.x)/scale, h = Math.abs(cy-drawStart.y)/scale;
+  if (w < 8 || h < 8) return;
+  pendingRect = { x, y, w, h };
+  showRoomModal();
+});
+
+// ── ROOM MODAL ───────────────────────────────
+function showRoomModal() {
+  const inp = document.getElementById('modal-room-name');
+  inp.value = '';
+  document.getElementById('folder-preview').textContent = (activeFloor || '?') + '/ …';
+  document.getElementById('modal-room').classList.remove('hidden');
+  setTimeout(() => inp.focus(), 50);
+}
+document.getElementById('modal-room-name').addEventListener('input', e => {
+  const v = e.target.value.trim() || '…';
+  document.getElementById('folder-preview').textContent = (activeFloor||'?') + '/' + v + '/';
+});
+document.getElementById('modal-room-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmRoom();
+  if (e.key === 'Escape') cancelRoom();
+});
+
+async function confirmRoom() {
+  const name = document.getElementById('modal-room-name').value.trim();
+  if (!name) return;
+  document.getElementById('modal-room').classList.add('hidden');
+  let done = false;
+  if (projectHandle && activeFloor) {
+    try {
+      const fd = await projectHandle.getDirectoryHandle(activeFloor);
+      await fd.getDirectoryHandle(name);
+      done = true;
+    } catch(e) {}
+  }
+  floors[activeFloor].rooms.push({ id: Date.now(), name, done, ...pendingRect });
+  pendingRect = null;
+  renderRooms(); renderSidebar(); updateStats(); renderTabs();
+  triggerSave();
+}
+function cancelRoom() {
+  document.getElementById('modal-room').classList.add('hidden');
+  pendingRect = null;
+}
+
+// ── RENDER ROOMS ─────────────────────────────
+function renderRooms() {
+  overlay.querySelectorAll('.room-div').forEach(el => el.remove());
+  if (!activeFloor || !floors[activeFloor]) return;
+  floors[activeFloor].rooms.forEach(room => {
+    const div = document.createElement('div');
+    div.className = 'room-div ' + (room.done ? 'done' : 'todo');
+    if (room.id === selectedRoom) div.classList.add('highlighted');
+    Object.assign(div.style, {
+      left: (room.x*scale)+'px', top: (room.y*scale)+'px',
+      width: (room.w*scale)+'px', height: (room.h*scale)+'px'
+    });
+    const icon = document.createElement('div');
+    icon.className = 'room-status-icon';
+    icon.textContent = room.done ? '✓' : '✗';
+    const lbl = document.createElement('div');
+    lbl.className = 'room-lbl';
+    lbl.textContent = room.name;
+    div.appendChild(icon); div.appendChild(lbl);
+    div.addEventListener('click', () => selectRoom(room.id));
+    div.addEventListener('mouseenter', e => showTip(e, room.name + (room.done ? '  ✓ folder istnieje' : '  ✗ brak folderu')));
+    div.addEventListener('mousemove', moveTip);
+    div.addEventListener('mouseleave', hideTip);
+    overlay.appendChild(div);
+  });
+}
+
+// ── SIDEBAR ──────────────────────────────────
+function renderSidebar() {
+  const list = document.getElementById('room-list');
+  list.querySelectorAll('.room-item').forEach(el => el.remove());
+  const hint = document.getElementById('empty-hint');
+  const rooms = floors[activeFloor]?.rooms || [];
+  hint.style.display = rooms.length === 0 ? '' : 'none';
+  rooms.forEach(room => {
+    const item = document.createElement('div');
+    item.className = 'room-item' + (room.id === selectedRoom ? ' selected' : '');
+    const dot = document.createElement('div');
+    dot.className = 'room-dot ' + (room.done ? 'done' : 'todo');
+    const name = document.createElement('div');
+    name.className = 'room-item-name'; name.textContent = room.name;
+    const badge = document.createElement('div');
+    badge.className = 'room-item-folder';
+    badge.textContent = room.done ? '✓' : '–';
+    badge.title = room.done ? 'Folder istnieje' : 'Brak folderu';
+    const del = document.createElement('button');
+    del.className = 'room-del-btn'; del.textContent = '✕';
+    del.addEventListener('click', e => {
+      e.stopPropagation();
+      floors[activeFloor].rooms = floors[activeFloor].rooms.filter(r => r.id !== room.id);
+      if (selectedRoom === room.id) selectedRoom = null;
+      renderRooms(); renderSidebar(); updateStats(); renderTabs();
+      triggerSave();
+    });
+    item.appendChild(dot); item.appendChild(name); item.appendChild(badge); item.appendChild(del);
+    item.addEventListener('click', e => { if (e.target === del) return; selectRoom(room.id); });
+    list.appendChild(item);
+  });
+}
+
+function selectRoom(id) {
+  const wasSelected = selectedRoom === id;
+  selectedRoom = wasSelected ? null : id;
+  renderRooms(); renderSidebar();
+  if (selectedRoom) {
+    const room = floors[activeFloor]?.rooms.find(r => r.id === selectedRoom);
+    if (room) {
+      const ca = document.getElementById('canvas-area');
+      ca.scrollTo({ left: Math.max(0, room.x*scale - ca.clientWidth/2), top: Math.max(0, room.y*scale - ca.clientHeight/2), behavior: 'smooth' });
+      // open file browser if room has folder
+      if (room.done && projectHandle) openFB(room);
+      else closeFB();
+    }
+  } else {
+    closeFB();
+  }
+}
+
+// ── FILE BROWSER ─────────────────────────────
+let fbDirStack = []; // stack of { name, handle }
+
+async function openFB(room) {
+  try {
+    const floorDir = await projectHandle.getDirectoryHandle(activeFloor);
+    const roomDir  = await floorDir.getDirectoryHandle(room.name);
+    fbDirStack = [{ name: room.name, handle: roomDir }];
+    document.getElementById('fb-title').textContent = room.name;
+    document.getElementById('fb-path').textContent = activeFloor + '/' + room.name + '/';
+    document.getElementById('fb-panel').classList.add('open');
+    await renderFB();
+  } catch(e) { console.warn('openFB error', e); }
+}
+
+function closeFB() {
+  document.getElementById('fb-panel').classList.remove('open');
+  fbDirStack = [];
+}
+
+async function renderFB() {
+  const list  = document.getElementById('fb-list');
+  const count = document.getElementById('fb-count');
+  list.innerHTML = '';
+  renderFBBreadcrumb();
+
+  const currentHandle = fbDirStack[fbDirStack.length - 1].handle;
+  const entries = [];
+  for await (const [name, handle] of currentHandle.entries()) {
+    entries.push({ name, handle, isDir: handle.kind === 'directory' });
+  }
+  entries.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    return a.name.localeCompare(b.name, 'pl');
+  });
+
+  count.textContent = entries.length + ' ' + (entries.length === 1 ? 'element' : 'elementów');
+
+  if (entries.length === 0) {
+    list.innerHTML = '<div class="fb-empty">Folder jest pusty</div>';
+    return;
+  }
+
+  for (const entry of entries) {
+    const item = document.createElement('div');
+    const is360 = entry.name.toLowerCase() === '360.jpg';
+    const clickable = entry.isDir || isImage(entry.name) || isText(entry.name);
+    item.className = 'fb-item' + (entry.isDir ? ' is-dir' : '') + (clickable ? ' clickable' : '');
+
+    const icon = document.createElement('div');
+    icon.className = 'fb-icon';
+    icon.textContent = entry.isDir ? '📁' : (is360 ? '🔮' : getFileIcon(entry.name));
+
+    const info = document.createElement('div');
+    info.className = 'fb-item-info';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'fb-item-name';
+    nameEl.textContent = entry.name + (is360 ? '  · 360°' : '');
+    info.appendChild(nameEl);
+
+    if (!entry.isDir) {
+      const meta = document.createElement('div');
+      meta.className = 'fb-item-meta';
+      entry.handle.getFile().then(f => {
+        meta.textContent = formatSize(f.size) + '  ·  ' + getExt(entry.name).toUpperCase();
+        // attach click handlers for files
+        if (is360) {
+          item.addEventListener('click', () => open360(f));
+        } else if (isImage(entry.name)) {
+          item.addEventListener('click', () => openLightbox(f, entry.name));
+        } else if (isText(entry.name)) {
+          item.addEventListener('click', () => openTextViewer(f, entry.name));
+        }
+      }).catch(() => {});
+      info.appendChild(meta);
+    }
+
+    item.appendChild(icon);
+    item.appendChild(info);
+
+    if (entry.isDir) {
+      item.addEventListener('click', () => navigateInto(entry));
+    }
+
+    list.appendChild(item);
+  }
+}
+
+function renderFBBreadcrumb() {
+  const bc = document.getElementById('fb-breadcrumb');
+  bc.innerHTML = '';
+  fbDirStack.forEach((seg, i) => {
+    const span = document.createElement('span');
+    span.className = 'fb-crumb' + (i === fbDirStack.length - 1 ? ' current' : '');
+    span.textContent = seg.name;
+    if (i < fbDirStack.length - 1) span.addEventListener('click', () => navigateTo(i));
+    bc.appendChild(span);
+    if (i < fbDirStack.length - 1) {
+      const sep = document.createElement('span');
+      sep.className = 'fb-crumb-sep'; sep.textContent = ' / ';
+      bc.appendChild(sep);
+    }
+  });
+}
+
+async function navigateInto(entry) {
+  fbDirStack.push({ name: entry.name, handle: entry.handle });
+  await renderFB();
+}
+async function navigateTo(index) {
+  fbDirStack = fbDirStack.slice(0, index + 1);
+  await renderFB();
+}
+
+// ── LIGHTBOX ─────────────────────────────────
+function openLightbox(file, name) {
+  const url = URL.createObjectURL(file);
+  const img = document.getElementById('lb-img');
+  img.src = url;
+  img.onload = () => {};
+  document.getElementById('lb-label').textContent = name;
+  const lb = document.getElementById('lightbox');
+  lb.classList.add('open');
+  lb._cleanup = () => URL.revokeObjectURL(url);
+}
+function closeLightbox() {
+  const lb = document.getElementById('lightbox');
+  lb.classList.remove('open');
+  if (lb._cleanup) { lb._cleanup(); lb._cleanup = null; }
+  document.getElementById('lb-img').src = '';
+}
+document.getElementById('lightbox').addEventListener('click', e => {
+  if (e.target === document.getElementById('lightbox') || e.target === document.getElementById('lb-img')) closeLightbox();
+});
+
+// ── 360 VIEWER ───────────────────────────────
+let v360 = null;
+
+function open360(file) {
+  const url = URL.createObjectURL(file);
+  document.getElementById('viewer360').classList.add('open');
+  init360(url);
+}
+
+function close360() {
+  document.getElementById('viewer360').classList.remove('open');
+  if (v360) {
+    v360.running = false;
+    if (v360.objUrl) URL.revokeObjectURL(v360.objUrl);
+    v360 = null;
+  }
+}
+
+function init360(url) {
+  const canvas = document.getElementById('viewer360-canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const THREE = window.THREE;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 0, 0.01);
+
+  const geo = new THREE.SphereGeometry(500, 60, 40);
+  geo.scale(-1, 1, 1); // invert so texture shows inside
+
+  const tex = new THREE.TextureLoader().load(url);
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  const sphere = new THREE.Mesh(geo, mat);
+  scene.add(sphere);
+
+  // controls state
+  let lon = 0, lat = 0, isDragging = false, prevX = 0, prevY = 0;
+  let fov = 75;
+
+  const state = { running: true, objUrl: url };
+  v360 = state;
+
+  canvas.addEventListener('mousedown', e => { isDragging = true; prevX = e.clientX; prevY = e.clientY; canvas.style.cursor = 'grabbing'; });
+  canvas.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    lon -= (e.clientX - prevX) * 0.25;
+    lat += (e.clientY - prevY) * 0.25;
+    lat = Math.max(-85, Math.min(85, lat));
+    prevX = e.clientX; prevY = e.clientY;
+  });
+  canvas.addEventListener('mouseup', () => { isDragging = false; canvas.style.cursor = 'grab'; });
+  canvas.addEventListener('mouseleave', () => { isDragging = false; canvas.style.cursor = 'grab'; });
+  canvas.style.cursor = 'grab';
+
+  canvas.addEventListener('wheel', e => {
+    fov += e.deltaY * 0.05;
+    fov = Math.max(30, Math.min(110, fov));
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    e.preventDefault();
+  }, { passive: false });
+
+  // touch support
+  let touchPrevX = 0, touchPrevY = 0;
+  canvas.addEventListener('touchstart', e => { touchPrevX = e.touches[0].clientX; touchPrevY = e.touches[0].clientY; });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    lon -= (e.touches[0].clientX - touchPrevX) * 0.3;
+    lat += (e.touches[0].clientY - touchPrevY) * 0.3;
+    lat = Math.max(-85, Math.min(85, lat));
+    touchPrevX = e.touches[0].clientX; touchPrevY = e.touches[0].clientY;
+  }, { passive: false });
+
+  window.addEventListener('resize', () => {
+    if (!state.running) return;
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  });
+
+  function animate() {
+    if (!state.running) return;
+    requestAnimationFrame(animate);
+    const phi   = THREE.MathUtils.degToRad(90 - lat);
+    const theta = THREE.MathUtils.degToRad(lon);
+    camera.lookAt(
+      500 * Math.sin(phi) * Math.cos(theta),
+      500 * Math.cos(phi),
+      500 * Math.sin(phi) * Math.sin(theta)
+    );
+    renderer.render(scene, camera);
+  }
+  animate();
+}
+
+// ── TEXT VIEWER ──────────────────────────────
+async function openTextViewer(file, name) {
+  const text = await file.text();
+  document.getElementById('tv-filename').textContent = name;
+  document.getElementById('tv-content').textContent = text;
+  document.getElementById('textviewer').classList.add('open');
+}
+function closeTextViewer() {
+  document.getElementById('textviewer').classList.remove('open');
+}
+document.getElementById('textviewer').addEventListener('click', e => {
+  if (e.target === document.getElementById('textviewer')) closeTextViewer();
+});
+
+// ── HELPERS ──────────────────────────────────
+function getFileIcon(name) {
+  const ext = getExt(name);
+  const icons = {
+    pdf: '📄', doc: '📝', docx: '📝', xls: '📊', xlsx: '📊',
+    ppt: '📽', pptx: '📽', txt: '📃', md: '📃',
+    jpg: '🖼', jpeg: '🖼', png: '🖼', gif: '🖼', webp: '🖼', svg: '🖼',
+    mp4: '🎬', mov: '🎬', avi: '🎬', mkv: '🎬',
+    mp3: '🎵', wav: '🎵', flac: '🎵',
+    zip: '🗜', rar: '🗜',
+    dwg: '📐', dxf: '📐', ifc: '🏗', rvt: '🏗',
+  };
+  return icons[ext] || '📄';
+}
+function getExt(name) { return (name.split('.').pop() || '').toLowerCase(); }
+function isImage(name) { return ['jpg','jpeg','png','gif','webp','bmp'].includes(getExt(name)); }
+function isText(name)  { return ['txt','md','log','csv','json','xml','ini','cfg'].includes(getExt(name)); }
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/(1024*1024)).toFixed(1) + ' MB';
+}
+
+// ── STATS ────────────────────────────────────
+function updateStats() {
+  const rooms = floors[activeFloor]?.rooms || [];
+  const done = rooms.filter(r => r.done).length;
+  document.getElementById('s-done').textContent = done;
+  document.getElementById('s-todo').textContent = rooms.length - done;
+  document.getElementById('s-total').textContent = rooms.length;
+}
+
+// ── EXPORT (kopia zapasowa) ───────────────────
+function exportJSON() {
+  const data = {};
+  for (const [k, v] of Object.entries(floors)) data[k] = v.rooms;
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'plandok-kopia.json'; a.click();
+}
+
+// ── TOOLTIP ──────────────────────────────────
+const tip = document.getElementById('tooltip');
+function showTip(e, text) { tip.textContent = text; tip.style.opacity = '1'; moveTip(e); }
+function moveTip(e) { tip.style.left = (e.clientX+14)+'px'; tip.style.top = (e.clientY-8)+'px'; }
+function hideTip() { tip.style.opacity = '0'; }
+
+// ── KEYBOARD ─────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (document.querySelector('.modal-bg:not(.hidden)')) return;
+  if (e.key === 'Escape') {
+    if (document.getElementById('viewer360').classList.contains('open')) { close360(); return; }
+    if (document.getElementById('lightbox').classList.contains('open')) { closeLightbox(); return; }
+    if (document.getElementById('textviewer').classList.contains('open')) { closeTextViewer(); return; }
+    if (drawMode) toggleDraw();
+    if (selectedRoom) { selectedRoom = null; renderRooms(); renderSidebar(); closeFB(); }
+  }
+  if (e.key === 'Delete' && selectedRoom && document.activeElement.tagName !== 'INPUT') {
+    floors[activeFloor].rooms = floors[activeFloor].rooms.filter(r => r.id !== selectedRoom);
+    selectedRoom = null;
+    renderRooms(); renderSidebar(); updateStats(); renderTabs();
+    triggerSave();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'r') { e.preventDefault(); refreshFolders(); }
+});
+
+// ── START ────────────────────────────────────
+init();
+</script>
+</body>
+</html>
